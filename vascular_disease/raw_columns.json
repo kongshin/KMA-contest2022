@@ -1,0 +1,15 @@
+{
+  "comment": "The KMA files use Korean headers, folder and area names. This file maps them to the English names used in the code.",
+  "observations": {
+    "일시": "date", "평균기온(°C)": "temp_mean", "최저기온(°C)": "temp_min", "최고기온(°C)": "temp_max",
+    "평균 풍속(m/s)": "wind_speed", "평균 이슬점온도(°C)": "dew_point", "평균 상대습도(%)": "relative_humidity",
+    "평균 증기압(hPa)": "vapour_pressure", "평균 지면온도(°C)": "ground_temp"
+  },
+  "dust": {"시간": "time", "1시간평균 미세먼지농도(㎍/㎥)": "pm10"},
+  "forecasts": {"강수량": "precipitation", "습도": "humidity", "하늘상태": "sky_state", "적설": "snow"},
+  "areas": {
+    "강원": "Gangwon", "경기": "Gyeonggi", "경남": "Gyeongnam", "경북": "Gyeongbuk", "광주": "Gwangju", "대구": "Daegu",
+    "대전": "Daejeon", "부산": "Busan", "서울": "Seoul", "세종": "Sejong", "울산": "Ulsan", "인천": "Incheon",
+    "전남": "Jeonnam", "전북": "Jeonbuk", "제주": "Jeju", "충남": "Chungnam", "충북": "Chungbuk"
+  }
+}

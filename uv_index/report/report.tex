@@ -1,0 +1,112 @@
+\documentclass[10pt]{article}
+\usepackage[a4paper,margin=2.2cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,graphicx,booktabs,caption,enumitem,amsmath}
+\usepackage[hidelinks]{hyperref}
+\captionsetup{font=small,labelfont=bf}
+\setlist{itemsep=2pt,topsep=4pt}
+\setlength{\parindent}{0pt}\setlength{\parskip}{6pt}
+\date{Weather Big Data Contest 2022, Korea Meteorological Administration}
+\author{Team Suncream}
+\hypersetup{pdftitle={Estimating the Summer UV Index from Satellite Data},pdfauthor={Team Suncream}}
+\title{\vspace{-1.2cm}\textbf{Estimating the Summer UV Index from Satellite Data}}
+\begin{document}
+\maketitle
+\vspace{-0.6cm}
+
+\section{Data}
+\textbf{Period.} UV-B radiation changes strongly over the year, and so does total ozone, which absorbs UV radiation in the stratosphere. The model has to predict June, so we trained on the months around it: March to August of 2020 and 2021.
+
+\textbf{Satellite data (provided).} One record every 10 minutes for 15 stations: 16 spectral bands, solar zenith angle, satellite zenith angle, extraterrestrial solar radiation, land type and the measured UV index.
+
+\textbf{Weather observations (added).} Clouds, water vapour and aerosols weaken UV radiation, and ozone forms more easily on warm, clear days with little wind. We therefore collected hourly temperature, humidity, precipitation, type of precipitation, wind direction and wind speed from the KMA Open MET Data Portal for the district of every station.
+
+\begin{table}[h]
+\centering\small
+\begin{tabular}{@{}rlrr@{\qquad}rlrr@{}}
+\toprule
+ID & Region & Lon & Lat & ID & Region & Lon & Lat \\
+\midrule
+13 & Jeju (Hangyeong) & 126.160 & 33.300 & 138 & Pohang & 129.380 & 36.033 \\
+105 & Gangneung & 128.891 & 37.751 & 143 & Daegu & 128.653 & 35.878 \\
+108 & Seoul & 126.965 & 37.571 & 146 & Jeonju & 127.119 & 35.841 \\
+112 & Incheon & 126.625 & 37.478 & 152 & Ulsan & 129.335 & 35.583 \\
+115 & Ulleungdo & 130.899 & 37.481 & 156 & Gwangju & 126.892 & 35.173 \\
+131 & Cheongju & 127.441 & 36.639 & 159 & Busan & 129.032 & 35.105 \\
+132 & Anmyeondo & 126.330 & 36.540 & 165 & Mokpo & 126.381 & 34.817 \\
+133 & Daejeon & 127.372 & 36.372 & & & & \\
+\bottomrule
+\end{tabular}
+\caption{The 15 stations.}
+\end{table}
+
+\section{Method}
+\textbf{Cleaning.} The value $-999$ marks missing records. We replaced it, and the 10-minute steps between the hourly weather values, by cubic spline interpolation. Longitude, latitude and height are constant for each station and were dropped, because the station number already carries this information. All continuous variables were scaled to 0--1.
+
+\textbf{Split.} Training: March to August 2020 and March to August 2021 without June and July. Validation: June and July 2021. Test: June 2022.
+
+\textbf{Variable selection.} We fitted a linear regression to the training and validation data (794{,}880 rows, $R^2 = 0.727$). Three variables had a p-value above 0.05 and were removed: date ($p = 0.756$), band 15 ($p = 0.362$) and precipitation ($p = 0.398$).
+
+\textbf{Models.} Only spring and summer are used, so there is no continuous series. We chose tree ensembles instead of a time series model and gave them the time of day as a variable. XGBoost and LightGBM represent boosting, random forest represents bagging. Parameters were chosen by grid search with four-fold cross-validation.
+
+\section{Results}
+\begin{table}[h]
+\centering\small
+\begin{tabular}{@{}lrr@{}}
+\toprule
+Model & RMSE, June--July 2021 (scaled) & RMSE, June 2022 (contest score) \\
+\midrule
+XGBoost & 0.0281 & 0.728071 \\
+Random forest & 0.0325 & 2.180233 \\
+\textbf{LightGBM} & \textbf{0.0260} & \textbf{0.615103} \\
+\bottomrule
+\end{tabular}
+\caption{Errors of the three models.}
+\end{table}
+
+LightGBM had the lowest error in both periods and is the final model.
+
+\begin{table}[h]
+\centering\small
+\begin{tabular}{@{}lr@{\qquad}lr@{}}
+\toprule
+Parameter & Value & Parameter & Value \\
+\midrule
+\texttt{num\_iterations} & 20000 & \texttt{lambda\_l1} & 0.1 \\
+\texttt{learning\_rate} & 0.03 & \texttt{lambda\_l2} & 0.35 \\
+\texttt{max\_depth} & 7 & \texttt{colsample\_bytree} & 0.72 \\
+\texttt{min\_data\_in\_leaf} & 8 & \texttt{bagging\_fraction} & 0.72 \\
+\texttt{early\_stopping\_rounds} & 300 & \texttt{scale\_pos\_weight} & 1.5 \\
+\bottomrule
+\end{tabular}
+\caption{Parameters of the final model.}
+\end{table}
+
+\section{Use}
+\textbf{People.} UV-A can cause skin cancer and pigmentation, UV-B can cause keratitis, cataracts and sunburn. The predicted index can be turned into the KMA warning levels.
+
+\begin{table}[h]
+\centering\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+Level & UV index & Advice \\
+\midrule
+Extreme & 11 or more & Skin burns within minutes. Stay indoors if possible. \\
+Very high & 8 to under 11 & Avoid the sun between 10 am and 3 pm. \\
+High & 6 to under 8 & Skin can burn within 1 to 2 hours. Stay in the shade at noon. \\
+Moderate & 3 to under 6 & Skin can burn within 2 to 3 hours. Wear a hat and sunscreen. \\
+Low & under 3 & No protection needed, except for sensitive skin. \\
+\bottomrule
+\end{tabular}
+\caption{Warning levels of the KMA.}
+\end{table}
+
+\textbf{Plants.} Strong UV radiation can damage chlorophyll and slow down enzymes. A forecast helps to protect crops and to plan the harvest.
+
+\section*{Sources}
+\begin{itemize}
+\item Korea Meteorological Administration, climate information portal and lifestyle weather information (UV index).
+\item Incheon Institute of Public Health and Environment, information on ozone.
+\item Y.\,G. Lee, J. Kim, H.\,K. Cho, B.\,C. Choi, J.\,Y. Kim and I.\,S. Park, evaluation and improvement of prediction models for total ozone and the UV index (in Korean).
+\end{itemize}
+\end{document}

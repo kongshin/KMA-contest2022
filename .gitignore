@@ -1,0 +1,10 @@
+__pycache__/
+.venv/
+
+# Contest data may not be redistributed
+data/
+
+# LaTeX build files
+*.aux
+*.log
+*.out

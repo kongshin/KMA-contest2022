@@ -1,0 +1,107 @@
+\documentclass[10pt]{article}
+\usepackage[a4paper,margin=2.2cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,graphicx,booktabs,caption,enumitem,amsmath}
+\usepackage[hidelinks]{hyperref}
+\captionsetup{font=small,labelfont=bf}
+\setlist{itemsep=2pt,topsep=4pt}
+\setlength{\parindent}{0pt}\setlength{\parskip}{6pt}
+\date{Weather Big Data Contest 2022, Korea Meteorological Administration}
+\author{Team Suncream}
+\hypersetup{pdftitle={Predicting Vascular Disease from the Weather},pdfauthor={Team Suncream}}
+\title{\vspace{-1.2cm}\textbf{Predicting Vascular Disease from the Weather}}
+\begin{document}
+\maketitle
+\vspace{-0.6cm}
+
+\section{Data}
+\textbf{Why weather matters.} Cold narrows the blood vessels, raises blood pressure and makes blood more viscous, which favours clots and strokes. Heat and heavy sweating thicken the blood and can lead to a heart attack. Earlier studies also found a link between air pollution and deaths from cerebrovascular disease, so we added fine dust.
+
+\textbf{Target (provided).} Number of vascular disease cases per day, region and sex at Paik Hospital, 2012 to 2015. The counts for 2016 had to be predicted.
+
+\begin{table}[h]
+\centering\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+Source & Variables & Resolution \\
+\midrule
+KMA forecasts (provided) & Precipitation, snow, humidity, sky state & 3 hours \\
+KMA weather stations (added) & Mean, minimum and maximum temperature, wind speed, dew point, & 1 day \\
+ & relative humidity, vapour pressure, ground temperature & \\
+KMA dust stations (added) & Fine dust (PM10) & 1 hour \\
+\bottomrule
+\end{tabular}
+\caption{Weather data, all for 2012 to 2016.}
+\end{table}
+
+\textbf{Time of day.} The forecasts have eight time steps from 02:00 to 23:00. We used 08:00, 11:00, 14:00 and 17:00, when most people are outside.
+
+\textbf{Time lag.} The weather usually affects the number of cases one or two days later. We planned to include such a lag, but the forecasts have too many gaps. The model therefore uses the weather of the same day.
+
+\section{Method}
+\textbf{Joining the sources.} All values were averaged by day and region and joined with the hospital counts. The forecasts for temperature, wind and rain probability had many gaps, so we replaced them by the station data. Precipitation and snow each come in two time resolutions, which we averaged.
+
+\textbf{Outliers and gaps.} In the station data, values more than 1.5 interquartile ranges below the first or above the third quartile were removed and interpolated. For 2012 to 2015, rows with missing forecasts were dropped, so training starts in February 2012. In 2016 the sky state was missing for Chungbuk and for the second half of the year in Chungnam. We filled it with the mean of the same day in the four earlier years.
+
+\textbf{Daejeon and Sejong.} No complete training rows exist for these two regions. Their prediction is the mean number of cases on the same day in earlier years.
+
+\textbf{Variable selection.} Ground temperature and mean temperature correlate above 0.9, so we kept only the mean temperature. A linear regression (31{,}782 rows) gave the highest p-values for precipitation ($p = 0.94$) and snow ($p = 0.88$), and we removed both. We set the limit high ($p > 0.61$) because the data have many gaps. The daily range, maximum minus minimum temperature, replaces the two extremes. All variables were scaled to 0--1, and the region was coded as dummy variables.
+
+\textbf{Split.} March 2012, June 2013, September 2014 and December 2015 were held out, one month per season. The other months up to December 2015 were used for training. The test year is 2016.
+
+\textbf{Models.} We trained gradient boosting, XGBoost and LightGBM, with parameters from a grid search with four-fold cross-validation. The final prediction is their mean, weighted by the inverse error on the held-out months:
+\[
+\hat y = \frac{\sum_i \hat y_i / \mathrm{RMSE}_i}{\sum_i 1 / \mathrm{RMSE}_i}.
+\]
+
+\section{Results}
+\begin{table}[h]
+\centering\small
+\begin{tabular}{@{}lrr@{}}
+\toprule
+Model & RMSE, held-out months & Rank, 2016 \\
+\midrule
+XGBoost & 1.3648 & 18 \\
+Gradient boosting & 1.3834 & 18 \\
+LightGBM & 1.3659 & 13 \\
+\textbf{Weighted ensemble} & -- & \textbf{12} \\
+\bottomrule
+\end{tabular}
+\caption{Errors and leaderboard ranks on August 8, 2022, 14:40.}
+\end{table}
+
+The three models are close to each other on the held-out months. The ensemble reached the best rank and is the final model.
+
+\begin{table}[h]
+\centering\small
+\begin{tabular}{@{}lp{11.5cm}@{}}
+\toprule
+Model & Parameters \\
+\midrule
+XGBoost & \texttt{n\_estimators} 20000, \texttt{learning\_rate} 0.1, \texttt{max\_depth} 3, \texttt{subsample} 0.7 \\
+Gradient boosting & \texttt{n\_estimators} 1000, \texttt{learning\_rate} 0.1, \texttt{max\_depth} 3, \texttt{subsample} 0.7, \texttt{min\_samples\_leaf} 5, \texttt{min\_samples\_split} 2 \\
+LightGBM & \texttt{num\_iterations} 20000, \texttt{learning\_rate} 0.01, \texttt{max\_depth} 7, \texttt{min\_data\_in\_leaf} 8, \texttt{colsample\_bytree} 0.72, \texttt{bagging\_fraction} 0.72, \texttt{scale\_pos\_weight} 1.5, \texttt{lambda\_l1} 0.1, \texttt{lambda\_l2} 0.35, \texttt{early\_stopping\_rounds} 300 \\
+\bottomrule
+\end{tabular}
+\caption{Parameters of the final models.}
+\end{table}
+
+\section{Use}
+\begin{itemize}
+\item \textbf{Warnings.} Detect weather that raises the risk early and warn in several levels.
+\item \textbf{Shelters.} Open cooling and heating shelters according to the temperature forecast.
+\item \textbf{Hospitals.} Prepare staff and beds for days with many expected cases.
+\end{itemize}
+
+\section{Limitations}
+\begin{itemize}
+\item \textbf{No time lag.} The model links the weather and the cases of the same day, although the effect usually comes later. With complete weather data a lag of one or two days could be used.
+\item \textbf{Little information on patients.} Only the sex and the number of cases are known. Age, place of residence, high blood pressure and diabetes would allow a better model.
+\end{itemize}
+
+\section*{Sources}
+\begin{itemize}
+\item Y.\,H. Kim (2015), temperature change and deaths from ischaemic heart disease and cerebrovascular disease (in Korean).
+\item H.\,W. Park (2009), environmental factors and monthly deaths from cerebrovascular disease in Seoul (in Korean).
+\end{itemize}
+\end{document}
